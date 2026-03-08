@@ -1,0 +1,64 @@
+# 文件路径: .gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+frontend/dist/
+frontend/.vite/
+
+# Env files
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Docker / compose runtime data
+*.pid
+*.seed
+
+# Build artifacts
+dist/
+build/
+
+# GeoIP databases (large binary files)
+proxy/geo/*.mmdb
+proxy/geo/*.xdb
+
+# Proxy logs
+proxy/logs/
+
+# Database backups
+backup_ai_waf_*.sql
+backups/

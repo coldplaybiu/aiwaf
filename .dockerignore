@@ -1,0 +1,45 @@
+# Git
+.git
+.gitignore
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.venv
+venv
+
+# Node
+frontend/node_modules
+frontend/dist
+frontend/.nuxt
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+proxy/logs/*.log
+
+# Backups
+backups/
+backup_ai_waf_*.sql
+
+# Logs
+*.log
+proxy/logs/
+
+# Docker
+docker-compose*.yml
+Makefile

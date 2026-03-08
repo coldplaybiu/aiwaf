@@ -1,0 +1,162 @@
+# 文件路径: docker-compose.yml
+services:
+  waf-db:
+    image: postgres:15-alpine
+    container_name: waf-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ai_waf
+      POSTGRES_USER: waf
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      TZ: Asia/Shanghai
+    ports:
+      - "5432:5432"
+    volumes:
+      - waf-db-data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - waf-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U waf -d ai_waf"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  waf-redis:
+    image: redis:7-alpine
+    container_name: waf-redis
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command: ["sh", "-c", "redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass \"$REDIS_PASSWORD\""]
+    ports:
+      - "6379:6379"
+    volumes:
+      - waf-redis-data:/data
+    networks:
+      - waf-network
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$REDIS_PASSWORD\" ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  waf-backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: waf-backend
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - .env
+    environment:
+      DB_HOST: waf-db
+      DB_PORT: 5432
+      DB_NAME: ai_waf
+      DB_USER: waf
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: waf-redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET}
+      AES_KEY: ${AES_KEY}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD}
+      IP2REGION_DB_PATH: /app/proxy/geo/ip2region.xdb
+      TZ: Asia/Shanghai
+    ports:
+      - "8000:8000"
+    depends_on:
+      waf-db:
+        condition: service_healthy
+      waf-redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app/backend
+      - ./database:/app/database
+      - ./proxy/rules:/app/proxy/rules:ro
+      - ./proxy/geo:/app/proxy/geo:ro
+      - proxy-logs:/app/proxy/logs
+    networks:
+      - waf-network
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  waf-proxy:
+    build:
+      context: .
+      dockerfile: proxy/Dockerfile
+    container_name: waf-proxy
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["python", "main.py"]
+    env_file:
+      - .env
+    environment:
+      BACKEND_API_URL: http://waf-backend:8000
+      REDIS_URL: redis://:${REDIS_PASSWORD}@waf-redis:6379/0
+      DATABASE_URL: postgresql://waf:${DB_PASSWORD}@waf-db:5432/ai_waf
+      GEOIP_DB_PATH: /app/proxy/geo/GeoLite2-Country.mmdb
+      IP2REGION_DB_PATH: /app/proxy/geo/ip2region.xdb
+      PROXY_CONNECTION_POOL_SIZE: 100
+      PROXY_HEALTH_CHECK_INTERVAL: 15
+      LOG_LEVEL: INFO
+      TRUST_XFF: "true"
+      TZ: Asia/Shanghai
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      waf-backend:
+        condition: service_healthy
+      waf-redis:
+        condition: service_healthy
+    volumes:
+      - ./proxy:/app/proxy
+      - proxy-logs:/app/proxy/logs
+    networks:
+      - waf-network
+
+  waf-frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: waf-frontend
+    restart: unless-stopped
+    depends_on:
+      waf-backend:
+        condition: service_started
+    ports:
+      - "9443:80"
+    networks:
+      - waf-network
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    profiles: ["ai"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - waf-network
+
+networks:
+  waf-network:
+    name: waf-network
+    driver: bridge
+
+volumes:
+  waf-db-data:
+  waf-redis-data:
+  ollama-data:
+  proxy-logs:
